@@ -1,0 +1,47 @@
+name: Build ZUK Z1 Kernel with ZRAM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-17.1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev unzip python2 git
+
+      - name: Download GCC 4.9 toolchain
+        run: |
+          HOST="https://googlesource.com"
+          REPO="platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9"
+          git clone --depth=1 "$HOST/$REPO" toolchain
+
+      - name: Configure kernel with SWAP and ZRAM
+        run: |
+          export ARCH=arm
+          export CROSS_COMPILE=$(pwd)/toolchain/bin/arm-linux-androideabi-
+          make lineageos_ham_defconfig
+          ./scripts/config --enable CONFIG_SWAP
+          ./scripts/config --enable CONFIG_ZSMALLOC
+          ./scripts/config --enable CONFIG_ZRAM
+          make olddefconfig
+
+      - name: Compile zImage-dtb
+        run: |
+          export ARCH=arm
+          export CROSS_COMPILE=$(pwd)/toolchain/bin/arm-linux-androideabi-
+          make -j$(nproc) zImage-dtb
+
+      - name: Upload compiled kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: zuk-z1-zram-kernel
+          path: arch/arm/boot/zImage-dtb
